@@ -158,11 +158,27 @@ def gradient_fill(size, top, mid, bottom):
 def vela_sprite(height, pose="stand", dark=False):
     """Vela, the hooded traveller. Returns an RGBA sprite.
 
-    pose: 'stand' | 'walk' | 'reach' | 'lookup'. dark: silhouette version
-    (gate shot) with a near-black cloak and strong rim light.
+    pose: 'stand' | 'walk' | 'reach' | 'lookup' | 'stride' | 'profile'
+    | 'arms'. dark: silhouette version (gate shot) with a near-black
+    cloak and strong rim light. 'stride'/'profile' face right in
+    profile (a real walker / gate approach, not a front-on portrait);
+    'arms' raises both arms; 'lookup' tilts the head back with the
+    face and eyes shifted up inside the hood; 'reach' turns
+    three-quarter toward the sigil. Every pose carries a face: two
+    gold eye glints in the dark hood, so she reads as a character,
+    not a pictogram.
     """
     S = height
-    W2 = int(S * (1.05 if pose == "reach" else 0.85))
+    if pose == "reach":
+        W2 = int(S * 1.05)
+    elif pose == "stride":
+        W2 = int(S * 1.15)
+    elif pose == "profile":
+        W2 = int(S * 1.0)
+    elif pose == "arms":
+        W2 = int(S * 0.95)
+    else:
+        W2 = int(S * 0.85)
     img = Image.new("RGBA", (W2, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
 
@@ -172,26 +188,72 @@ def vela_sprite(height, pose="stand", dark=False):
     def Y(fy):
         return int(fy * S)
 
+    # pose geometry: hood/face shift (3/4 turn or profile) and head tilt
+    if pose in ("stride", "profile"):
+        shift = 0.07
+    elif pose == "reach":
+        shift = 0.04
+    else:
+        shift = 0.0
+    # 'lookup' does not lift the hood (that would clip its top); the face
+    # and eyes move up inside the hood instead (see the head block below).
+    # The first repair draft used 0.025/−0.02 and the tilt did not read at
+    # tile size, so both are roughly doubled.
+    face_up = 0.045 if pose == "lookup" else 0.0
+    lean_back = -0.04 if pose == "lookup" else 0.0
+
     if dark:
-        cloak_top, cloak_mid, cloak_bot = (10, 5, 20), (18, 9, 36), (26, 14, 50)
+        cloak_top, cloak_mid, cloak_bot = (10, 5, 20), (24, 12, 46), (32, 18, 58)
+    elif pose == "stride":
+        # the road shot is dark and Vela is small there: lighten her
+        # cloak so she reads as a traveller, not a black pawn
+        cloak_top, cloak_mid, cloak_bot = (52, 22, 96), (78, 34, 130), (120, 60, 170)
     else:
         cloak_top, cloak_mid, cloak_bot = (26, 10, 52), (46, 20, 88), (78, 38, 124)
 
     # --- cloak (gradient fill through a polygon mask)
-    if pose == "walk":
+    if pose in ("stride", "profile"):
+        # swept profile cloak: trailing hem to the left, front edge
+        # stepping forward to the right (she walks toward the gate)
+        cloak_pts = [
+            (X(0.40), Y(0.20)), (X(0.58), Y(0.20)),
+            (X(0.60), Y(0.42)), (X(0.58), Y(0.70)),
+            (X(0.68), Y(0.93)), (X(0.12), Y(0.97)),
+            (X(0.26), Y(0.70)), (X(0.33), Y(0.42)),
+        ]
+    elif pose == "walk":
         cloak_pts = [
             (X(0.36), Y(0.20)), (X(0.64), Y(0.20)),
             (X(0.67), Y(0.42)), (X(0.70), Y(0.70)),
             (X(0.70), Y(0.93)), (X(0.20), Y(0.97)),
             (X(0.28), Y(0.72)), (X(0.33), Y(0.42)),
         ]
+    elif pose == "reach":
+        # three-quarter lean toward the sigil (right): top shifts right,
+        # hem shifts left, so the body reads turned, not front-on
+        cloak_pts = [
+            (X(0.39), Y(0.20)), (X(0.67), Y(0.20)),
+            (X(0.69), Y(0.42)), (X(0.72), Y(0.72)),
+            (X(0.72), Y(0.97)), (X(0.24), Y(0.97)),
+            (X(0.27), Y(0.72)), (X(0.34), Y(0.42)),
+        ]
     else:
         cloak_pts = [
-            (X(0.36), Y(0.20)), (X(0.64), Y(0.20)),
+            (X(0.36 + lean_back), Y(0.20)), (X(0.64 + lean_back), Y(0.20)),
             (X(0.67), Y(0.42)), (X(0.71), Y(0.72)),
             (X(0.74), Y(0.97)), (X(0.26), Y(0.97)),
             (X(0.29), Y(0.72)), (X(0.33), Y(0.42)),
         ]
+    # stride legs first: the cloak paste covers their upper half, so only
+    # the boots below the hem show (a real stride, not a floating robe)
+    if pose == "stride":
+        leg_col = (12, 6, 22, 255)
+        d.polygon([(X(0.55), Y(0.86)), (X(0.64), Y(0.86)),
+                   (X(0.76), Y(0.985)), (X(0.69), Y(0.995))], fill=leg_col)
+        d.polygon([(X(0.30), Y(0.88)), (X(0.38), Y(0.88)),
+                   (X(0.26), Y(0.99)), (X(0.18), Y(0.99))], fill=leg_col)
+        d.rounded_rectangle([X(0.68), Y(0.965), X(0.79), Y(0.995)],
+                            radius=4, fill=leg_col)
     grad = gradient_fill((W2, S), cloak_top, cloak_mid, cloak_bot)
     img.paste(grad, (0, 0), poly_mask((W2, S), cloak_pts))
 
@@ -202,39 +264,75 @@ def vela_sprite(height, pose="stand", dark=False):
             fill=(12, 6, 22, 255),
         )
 
-    # --- belt + astrolabe
-    d.rectangle([X(0.37), Y(0.545), X(0.63), Y(0.578)], fill=(120, 90, 20, 255))
-    ax, ay, ar = X(0.50), Y(0.5615), int(0.028 * S)
+    # --- belt + astrolabe (narrower and forward on profile poses)
+    if pose in ("stride", "profile"):
+        bx0, bx1, axf = 0.44, 0.60, 0.52
+    else:
+        bx0, bx1, axf = 0.37, 0.63, 0.50
+    d.rectangle([X(bx0), Y(0.545), X(bx1), Y(0.578)], fill=(120, 90, 20, 255))
+    ax, ay, ar = X(axf), Y(0.5615), int(0.028 * S)
     d.ellipse([ax - ar, ay - ar, ax + ar, ay + ar],
               outline=(220, 225, 240, 255), width=3)
     d.line([ax - ar, ay, ax + ar, ay], fill=(220, 225, 240, 255), width=2)
     d.line([ax, ay - ar, ax, ay + ar], fill=(220, 225, 240, 255), width=2)
     d.ellipse([ax - 3, ay - 3, ax + 3, ay + 3], fill=(255, 200, 80, 255))
 
-    # --- cloak folds
+    # --- cloak folds (follow the profile sweep on profile poses)
     fold_col = (12, 5, 26, 110)
     fw = max(2, S // 220)
-    for (x0, x1) in ((0.44, 0.40), (0.50, 0.50), (0.56, 0.60)):
+    if pose in ("stride", "profile"):
+        fold_pairs = ((0.46, 0.44), (0.52, 0.52), (0.58, 0.60))
+    else:
+        fold_pairs = ((0.44, 0.40), (0.50, 0.50), (0.56, 0.60))
+    for (x0, x1) in fold_pairs:
         d.line([X(x0), Y(0.30), X(x1), Y(0.95)], fill=fold_col, width=fw)
 
-    # --- hood + face
-    lift = 0.018 if pose == "lookup" else 0.0
-    d.ellipse([X(0.385), Y(0.015 - lift), X(0.615), Y(0.215 - lift)],
+    # --- hood + face (shifted for 3/4 and profile turns)
+    hx0, hx1 = 0.385 + shift, 0.615 + shift
+    d.ellipse([X(hx0), Y(0.015), X(hx1), Y(0.215)],
               fill=(cloak_mid[0], cloak_mid[1], cloak_mid[2], 255))
-    d.ellipse([X(0.425), Y(0.06 - lift), X(0.575), Y(0.19 - lift)],
+    if pose in ("stride", "profile"):
+        # hood peak pointing forward (right) — the profile read; sized
+        # generously so it survives the 248 px tile downscale
+        d.polygon([(X(0.56), Y(0.03)), (X(0.76), Y(0.10)),
+                   (X(0.56), Y(0.17))],
+                  fill=(cloak_mid[0], cloak_mid[1], cloak_mid[2], 255))
+    fx0 = 0.425 + shift
+    fx1 = 0.575 + shift
+    d.ellipse([X(fx0), Y(0.06 - face_up), X(fx1), Y(0.19 - face_up)],
               fill=(8, 3, 18, 255))
     # hood rim highlight (right side)
-    d.arc([X(0.385), Y(0.015 - lift), X(0.615), Y(0.215 - lift)],
+    d.arc([X(hx0), Y(0.015), X(hx1), Y(0.215)],
           start=300, end=60, fill=(255, 190, 60, 170), width=3)
 
-    # --- brow sigil (glowing rune) + its glow
-    bx, by = X(0.50), Y(0.098 - lift)
-    sr = max(4, int(0.016 * S))
+    # --- eyes: two gold glints in the dark face (one for profile).
+    # eye_y is already the face centre for the pose (0.075 for 'lookup',
+    # whose face sits high; 0.135 otherwise) — do NOT subtract face_up
+    # again (the first repair draft did, and the eyes landed above the
+    # brow). Sized to survive the 248 px tile downscale.
+    eye_r = max(5, S // 90)
+    eye_y = 0.075 if pose == "lookup" else 0.135
+    if pose in ("stride", "profile"):
+        ex = X(0.50 + shift + 0.06)
+        ey = Y(eye_y)
+        d.ellipse([ex - eye_r, ey - eye_r, ex + eye_r, ey + eye_r],
+                  fill=(255, 210, 110, 255))
+    else:
+        for exf in (0.465 + shift, 0.535 + shift):
+            ex = X(exf)
+            ey = Y(eye_y)
+            d.ellipse([ex - eye_r, ey - eye_r, ex + eye_r, ey + eye_r],
+                      fill=(255, 210, 110, 255))
+
+    # --- brow sigil (glowing rune) + its glow — smaller and tighter than
+    # the first render, so it reads as a forehead jewel, not a face-star
+    bx, by = X(0.50 + shift), Y(0.098 - face_up)
+    sr = max(4, int(0.013 * S))
     glow = Image.new("RGBA", (W2, S), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
-    gd.ellipse([bx - sr * 2, by - sr * 2, bx + sr * 2, by + sr * 2],
+    gd.ellipse([bx - sr * 1.6, by - sr * 1.6, bx + sr * 1.6, by + sr * 1.6],
                fill=(255, 160, 40, 120))
-    glow = glow.filter(ImageFilter.GaussianBlur(8))
+    glow = glow.filter(ImageFilter.GaussianBlur(6))
     img = Image.alpha_composite(img, glow)
     d = ImageDraw.Draw(img)
     d.ellipse([bx - sr, by - sr, bx + sr, by + sr],
@@ -242,32 +340,61 @@ def vela_sprite(height, pose="stand", dark=False):
     for ang in (45, 135, 225, 315):
         a = math.radians(ang)
         d.line([bx + sr * 0.4 * math.cos(a), by + sr * 0.4 * math.sin(a),
-                bx + sr * 1.4 * math.cos(a), by + sr * 1.4 * math.sin(a)],
+                bx + sr * 1.15 * math.cos(a), by + sr * 1.15 * math.sin(a)],
                fill=(255, 190, 80, 255), width=2)
     d.ellipse([bx - 2, by - 2, bx + 2, by + 2], fill=(255, 220, 140, 255))
 
     # --- chrome circlet + gem
-    d.arc([X(0.415), Y(0.035 - lift), X(0.585), Y(0.155 - lift)],
+    d.arc([X(0.415 + shift), Y(0.035), X(0.585 + shift), Y(0.155)],
           start=195, end=345, fill=(215, 225, 240, 255), width=3)
-    gx, gy = X(0.50), Y(0.045 - lift)
+    gx, gy = X(0.50 + shift), Y(0.045)
     d.ellipse([gx - 4, gy - 4, gx + 4, gy + 4], fill=(255, 200, 80, 255))
 
-    # --- raised arm (reach pose only)
+    # --- arms by pose
     if pose == "reach":
+        # raised arm, reaching toward the sigil (right)
         aw = max(6, int(0.035 * S))
-        d.line([X(0.60), Y(0.24), X(0.80), Y(0.07)],
+        d.line([X(0.62), Y(0.24), X(0.82), Y(0.07)],
                fill=(cloak_mid[0], cloak_mid[1], cloak_mid[2], 255), width=aw)
-        hx, hy = X(0.80), Y(0.07)
+        hx, hy = X(0.82), Y(0.07)
         d.ellipse([hx - aw // 2, hy - aw // 2, hx + aw // 2, hy + aw // 2],
                   fill=(16, 8, 30, 255))
         d.ellipse([hx - aw // 2 - 2, hy - aw // 2 - 2,
                    hx + aw // 2 + 2, hy + aw // 2 + 2],
                   outline=(255, 190, 80, 255), width=2)
+    elif pose == "stride":
+        # forward arm reaching toward the gate
+        aw = max(6, int(0.030 * S))
+        d.line([X(0.55), Y(0.30), X(0.80), Y(0.40)],
+               fill=(cloak_mid[0], cloak_mid[1], cloak_mid[2], 255), width=aw)
+        hx, hy = X(0.80), Y(0.40)
+        d.ellipse([hx - aw // 2, hy - aw // 2, hx + aw // 2, hy + aw // 2],
+                  fill=(16, 8, 30, 255))
+    elif pose == "profile":
+        # arm hanging at the side, facing the gate
+        aw = max(5, int(0.026 * S))
+        d.line([X(0.55), Y(0.30), X(0.58), Y(0.55)],
+               fill=(cloak_mid[0], cloak_mid[1], cloak_mid[2], 255), width=aw)
+    elif pose == "arms":
+        # both arms raised in a V — the remembering, not the arrival
+        aw = max(6, int(0.032 * S))
+        for (x0, y0, x1, y1) in ((0.36, 0.30, 0.14, 0.08),
+                                 (0.64, 0.30, 0.86, 0.08)):
+            d.line([X(x0), Y(y0), X(x1), Y(y1)],
+                   fill=(cloak_mid[0], cloak_mid[1], cloak_mid[2], 255),
+                   width=aw)
+            hx, hy = X(x1), Y(y1)
+            d.ellipse([hx - aw // 2, hy - aw // 2, hx + aw // 2, hy + aw // 2],
+                      fill=(16, 8, 30, 255))
 
-    # --- gold rim light along the right cloak edge
+    # --- gold rim light along the cloak edge facing the light
     rim = max(3, S // 260)
-    d.line([X(0.64), Y(0.20), X(0.67), Y(0.42), X(0.71), Y(0.72),
-            X(0.74), Y(0.97)], fill=(255, 190, 60, 200), width=rim)
+    if pose in ("stride", "profile"):
+        d.line([X(0.58), Y(0.20), X(0.60), Y(0.42), X(0.58), Y(0.70),
+                X(0.68), Y(0.93)], fill=(255, 190, 60, 200), width=rim)
+    else:
+        d.line([X(0.64), Y(0.20), X(0.67), Y(0.42), X(0.71), Y(0.72),
+                X(0.74), Y(0.97)], fill=(255, 190, 60, 200), width=rim)
     return img
 
 
@@ -358,53 +485,80 @@ def comet_sprite(length=640, height=220):
     img = Image.new("RGBA", (length, height), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     hx, hy = length - 60, height // 2
-    # tail: stacked fading ellipses (brightened: the first render's tail
-    # was nearly invisible against the nebula)
+    # tail: stacked fading ellipses (brightened again: the head must read
+    # as a comet at tile size, not a faint streak)
     for k in range(14):
         f = k / 14.0
         x = hx - int(f * (length - 90))
-        r = int(46 * (1 - f * 0.85)) + 4
-        a = int(205 * (1 - f))
+        r = int(56 * (1 - f * 0.85)) + 5
+        a = int(225 * (1 - f))
         d.ellipse([x - r, hy - r // 2, x + r, hy + r // 2],
                   fill=(255, 200, 110, max(0, a)))
-    # head glow + core
+    # head glow + core — enlarged so the head is unmistakable at 248 px
     glow = Image.new("RGBA", (length, height), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
-    gd.ellipse([hx - 70, hy - 70, hx + 70, hy + 70], fill=(255, 200, 110, 130))
-    glow = glow.filter(ImageFilter.GaussianBlur(18))
+    gd.ellipse([hx - 95, hy - 95, hx + 95, hy + 95], fill=(255, 200, 110, 150))
+    glow = glow.filter(ImageFilter.GaussianBlur(20))
     img = Image.alpha_composite(glow, img)
     d = ImageDraw.Draw(img)
-    d.ellipse([hx - 22, hy - 22, hx + 22, hy + 22], fill=(255, 250, 235, 255))
-    d.ellipse([hx - 10, hy - 10, hx + 10, hy + 10], fill=(255, 255, 255, 255))
+    d.ellipse([hx - 34, hy - 34, hx + 34, hy + 34], fill=(255, 250, 235, 255))
+    d.ellipse([hx - 16, hy - 16, hx + 16, hy + 16], fill=(255, 255, 255, 255))
     return img
 
 
 def gate_sprite(width=620, height=1080):
-    """A vertical gate of light with rays."""
+    """A gate of light, OPENING: two dark leaves parted around a bright
+    slit, with light spilling out — not a solid gold monolith."""
     img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    # rays first (behind the portal)
     cx, cy = width // 2, height // 2
+    # rays first (behind the portal)
     for k in range(5):
         ang = math.radians(-70 + k * 35)
         x2 = cx + int(900 * math.cos(ang))
         y2 = cy + int(900 * math.sin(ang))
         d.polygon([(cx - 26, cy), (cx + 26, cy), (x2 + 40, y2), (x2 - 40, y2)],
                   fill=(255, 230, 160, 34))
-    # portal: white -> gold vertical gradient, rounded rect
-    grad = gradient_fill((width - 120, height - 80), (255, 252, 240),
+    # light slit: white -> gold vertical gradient, centre of the gate
+    slit_w = 64
+    grad = gradient_fill((slit_w, height - 80), (255, 252, 240),
                          (255, 215, 120), (255, 160, 40))
-    mask = Image.new("L", (width - 120, height - 80), 0)
+    mask = Image.new("L", (slit_w, height - 80), 0)
     ImageDraw.Draw(mask).rounded_rectangle(
-        [0, 0, width - 120, height - 80], radius=90, fill=255)
-    img.paste(grad, (60, 40), mask)
-    # glow halo around the portal
+        [0, 0, slit_w, height - 80], radius=28, fill=255)
+    img.paste(grad, (cx - slit_w // 2, 40), mask)
+    # door leaves: dark chrome, parted left and right of the slit,
+    # gold trim along the inner (parted) edges
+    leaf_h = height - 80
+    for side in (-1, 1):
+        # leaf spans from the outer frame to 4 px short of the slit,
+        # so the slit stays fully uncovered
+        lw = width // 2 - slit_w // 2 - 64
+        leaf = gradient_fill((lw, leaf_h), (30, 32, 48),
+                             (16, 18, 30), (8, 10, 18))
+        ld = ImageDraw.Draw(leaf)
+        edge_x = lw - 1 if side < 0 else 0
+        ld.line([(edge_x, 0), (edge_x, leaf_h)],
+                fill=(255, 210, 110, 255), width=4)
+        # faint panel seams on the leaves
+        ld.line([(lw // 2, 0), (lw // 2, leaf_h)],
+                fill=(90, 95, 120, 120), width=2)
+        x0 = 60 if side < 0 else cx + slit_w // 2 + 4
+        img.paste(leaf, (x0, 40), leaf)
+    # glow halo around the whole gate
     glow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
     gd.rounded_rectangle([60, 40, width - 60, height - 40], radius=90,
-                         fill=(255, 210, 110, 110))
+                         fill=(255, 210, 110, 90))
     glow = glow.filter(ImageFilter.GaussianBlur(26))
     img = Image.alpha_composite(glow, img)
+    # light spill fanning down from the slit base
+    spill = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(spill)
+    sd.polygon([(cx - slit_w // 2, height - 40), (cx + slit_w // 2, height - 40),
+                (cx + 180, height), (cx - 180, height)],
+               fill=(255, 220, 140, 70))
+    img = Image.alpha_composite(img, spill)
     d = ImageDraw.Draw(img)
     d.rounded_rectangle([60, 40, width - 60, height - 40], radius=90,
                         outline=(255, 250, 220, 255), width=5)
@@ -532,14 +686,16 @@ def build_shot(i):
         vx = (ZW - vela.width) // 2
         vy = int(ZH * 0.86) - vela.height
         base.paste(vela, (vx, vy), vela)
-        # brow-sigil glow pulses above her brow
-        brow = glint.resize((150, 150), Image.LANCZOS)
+        # brow-sigil glow pulses above her brow — kept small (100 px)
+        # and dim so it does not swallow the face into a star; the first
+        # repair draft's 150 px glint was the "star face" Uji flagged
+        brow = glint.resize((100, 100), Image.LANCZOS)
         bx = vx + int(vela.width * 0.50)
         by = vy + int(vela.height * 0.098)
         dyn.append((brow,
-                    lambda t: bx - 75,
-                    lambda t: by - 75 + int(3 * math.sin(t * 1.4)),
-                    lambda t: 0.45 + 0.35 * math.sin(t * 1.8)))
+                    lambda t: bx - 50,
+                    lambda t: by - 50 + int(3 * math.sin(t * 1.4)),
+                    lambda t: 0.30 + 0.25 * math.sin(t * 1.8)))
         add_glints([(ZW * 0.15, ZH * 0.18, 40), (ZW * 0.85, ZH * 0.14, 34),
                     (ZW * 0.78, ZH * 0.62, 30), (ZW * 0.20, ZH * 0.72, 36)])
 
@@ -549,17 +705,31 @@ def build_shot(i):
             [(0.0, (40, 8, 70)), (0.55, (150, 30, 110)), (1.0, (90, 20, 90))],
             [MAGENTA, PINK, (160, 60, 130)],
         )
+        # horizon glow where the sky meets the dunes, so the lower half
+        # is not a flat pale field (the first render's tile 2 was ~55%
+        # empty gradient)
+        base_arr = add_glow(base_arr, ZW // 2, int(ZH * 0.58), 520,
+                            GOLD, 0.30)
         base = Image.fromarray(base_arr, "RGB")
         far = dunes_layer(ZW, ZH, int(ZH * 0.60), 46, 0.6, None, seed=11)
+        mid = dunes_layer(ZW, ZH, int(ZH * 0.67), 36, 1.4, None, seed=37)
         near = dunes_layer(ZW, ZH, int(ZH * 0.74), 60, 2.2, None, seed=23)
         base.paste(far, (0, 0), far)
+        base.paste(mid, (0, 0), mid)
         base.paste(near, (0, 0), near)
-        vela = vela_sprite(int(ZH * 0.14), "stand")
+        # chrome shards scattered on the near ridge
+        for k, (fx, fy, fs) in enumerate(
+                [(0.15, 0.78, 70), (0.45, 0.80, 58), (0.80, 0.77, 76)]):
+            shard = tetra_sprite(fs, seed=71 + k)
+            base.paste(shard, (int(ZW * fx) - fs // 2,
+                               int(ZH * fy) - fs // 2), shard)
+        vela = vela_sprite(int(ZH * 0.16), "stand")
         base.paste(vela, ((ZW - vela.width) // 2,
                           int(ZH * 0.60) - vela.height + 18), vela)
         tetras = []
         for k, (tx, ty, ts) in enumerate(
-                [(0.20, 0.30, 150), (0.72, 0.22, 190), (0.55, 0.38, 120)]):
+                [(0.20, 0.30, 150), (0.72, 0.22, 190), (0.55, 0.38, 120),
+                 (0.38, 0.44, 110), (0.88, 0.46, 130)]):
             tet = tetra_sprite(ts, seed=31 + k)
             tetras.append((tet, int(ZW * tx), int(ZH * ty), k))
             base.paste(tet, (int(ZW * tx) - ts // 2,
@@ -646,29 +816,42 @@ def build_shot(i):
         dyn.append(("comet", comet))
         add_glints([(ZW * 0.16, ZH * 0.20, 40), (ZW * 0.84, ZH * 0.42, 34)])
 
-    elif i == 5:  # 6. The Sigil Road
+    elif i == 5:  # 6. The Sigil Road — REDESIGNED (repair loop 1)
+        # The first render stacked all 7 sigils vertically at frame centre,
+        # dead on Vela's torso, so they read as wheels on her cloak and
+        # the road never read as a road. This version: a real receding
+        # path — vanishing point off-centre right at the gate of light,
+        # a filled road surface with gold edges, sigils set INTO the road
+        # along a diagonal centreline shrinking toward the gate, and Vela
+        # in profile mid-stride ON the road, facing the gate.
+        vpx, vpy = int(ZW * 0.66), int(ZH * 0.40)
         base_arr, _ = sky_base(
             rng,
             [(0.0, (14, 5, 34)), (0.6, (52, 16, 92)), (1.0, (22, 8, 48))],
             [VIOLET_LT, MAGENTA, (80, 30, 120)],
-            glow=(ZW // 2, int(ZH * 0.42), 480, GOLD, 0.55),
+            glow=(vpx, vpy, 520, GOLD, 0.55),
         )
         base = Image.fromarray(base_arr, "RGB")
-        # the road: converging glowing edges + sigils shrinking to the gate
         road = Image.new("RGBA", (ZW, ZH), (0, 0, 0, 0))
         rd = ImageDraw.Draw(road)
-        vpx, vpy = ZW // 2, int(ZH * 0.42)
-        rd.line([(int(ZW * 0.18), ZH), (vpx, vpy)],
-                fill=(255, 190, 80, 160), width=6)
-        rd.line([(int(ZW * 0.82), ZH), (vpx, vpy)],
-                fill=(255, 190, 80, 160), width=6)
+        # road surface (dark violet, translucent) with gold edges
+        rd.polygon([(int(ZW * 0.06), ZH), (vpx, vpy), (int(ZW * 0.94), ZH)],
+                   fill=(40, 16, 70, 110))
+        rd.line([(int(ZW * 0.06), ZH), (vpx, vpy)],
+                fill=(255, 190, 80, 200), width=7)
+        rd.line([(int(ZW * 0.94), ZH), (vpx, vpy)],
+                fill=(255, 190, 80, 200), width=7)
         base = Image.alpha_composite(base.convert("RGBA"), road).convert("RGB")
+        # sigils along the road centreline, foreground -> gate; the line
+        # runs diagonally (bottom-centre to the vanishing point), never
+        # down Vela's body
         road_sigils = []
+        bx0, by0 = ZW * 0.46, ZH * 0.95
         for k in range(7):
             f = k / 6.0
-            sx = int(ZW * 0.5 + (0.5 - 0.5) * 0)  # centred on the road
-            sy = int(ZH * (0.95 - 0.53 * f))
-            ss = int(300 - 240 * f)
+            sx = int(bx0 + (vpx - bx0) * f)
+            sy = int(by0 + (vpy - by0) * f)
+            ss = int(250 - 200 * f)
             sg = sigil_sprite(ss, AMBER if k % 2 == 0 else GOLD, seed=60 + k)
             road_sigils.append((sg, sx, sy, ss, k))
             base.paste(sg, (sx - ss // 2, sy - ss // 2), sg)
@@ -678,10 +861,20 @@ def build_shot(i):
                         lambda t, sy=sy, ss=ss: sy - ss // 2,
                         lambda t, k=k: 0.45 + 0.55 * abs(
                             math.sin(t * 1.6 - k * 0.7))))
-        vela = vela_sprite(int(ZH * 0.40), "walk")
-        base.paste(vela, ((ZW - vela.width) // 2,
-                          int(ZH * 0.78) - vela.height), vela)
-        add_glints([(ZW * 0.5, ZH * 0.40, 44)])
+        # Vela in profile mid-stride on the road, facing the gate;
+        # her forward boot lands on the road's right half, her body
+        # left of the sigil centreline, so no sigil sits on her torso.
+        # A soft gold glow behind her lifts her off the dark road (the
+        # first repair draft left her a black pawn against the road
+        # fill); she is also larger than the first draft (0.38 vs 0.34).
+        vela = vela_sprite(int(ZH * 0.38), "stride")
+        vx6 = int(ZW * 0.22)
+        vy6 = int(ZH * 0.86) - vela.height
+        base = Image.fromarray(
+            add_glow(np.array(base), vx6 + vela.width // 2,
+                     vy6 + vela.height // 2, 320, GOLD, 0.25), "RGB")
+        base.paste(vela, (vx6, vy6), vela)
+        add_glints([(vpx, vpy, 44)])
 
     elif i == 6:  # 7. The Gate — Vela silhouetted before the light
         base_arr, _ = sky_base(
@@ -695,13 +888,20 @@ def build_shot(i):
         gx = (ZW - gate.width) // 2
         gy = int(ZH * 0.42) - gate.height // 2
         base.paste(gate, (gx, gy), gate)
-        vela = vela_sprite(int(ZH * 0.50), "stand", dark=True)
-        base.paste(vela, ((ZW - vela.width) // 2,
-                          int(ZH * 0.80) - vela.height), vela)
-        # circlet glint pulses where her brow is
+        # Vela in profile, facing the opening gate (repair loop 1: the
+        # first render had her front-on, occluding a solid gold slab).
+        # She stands left of centre so the light slit shows beside her
+        # head instead of hiding behind it (the first repair draft
+        # centred her and the slit vanished behind her hood).
+        vela = vela_sprite(int(ZH * 0.50), "profile", dark=True)
+        vx7 = (ZW - vela.width) // 2 - 120
+        vy7 = int(ZH * 0.80) - vela.height
+        base.paste(vela, (vx7, vy7), vela)
+        # circlet glint pulses where her brow is (profile: brow sits
+        # right of sprite centre)
         gl = glint.resize((90, 90), Image.LANCZOS)
-        cxp = (ZW - vela.width) // 2 + int(vela.width * 0.50)
-        cyp = int(ZH * 0.80) - vela.height + int(vela.height * 0.045)
+        cxp = vx7 + int(vela.width * 0.55)
+        cyp = vy7 + int(vela.height * 0.045)
         dyn.append((gl,
                     lambda t: cxp - 45,
                     lambda t: cyp - 45,
@@ -724,7 +924,9 @@ def build_shot(i):
         # the nebula behind her has rearranged into her brow sigil
         big = sigil_sprite(840, GOLD, seed=8)
         base.paste(big, (ZW // 2 - 420, int(ZH * 0.30) - 420), big)
-        vela = vela_sprite(int(ZH * 0.62), "stand")
+        # arms raised — the remembering, a different pose from the
+        # arrival (repair loop 1: the first render reused 'stand' here)
+        vela = vela_sprite(int(ZH * 0.62), "arms")
         vx = (ZW - vela.width) // 2
         vy = int(ZH * 0.86) - vela.height
         base.paste(vela, (vx, vy), vela)
@@ -738,13 +940,13 @@ def build_shot(i):
                         lambda t, sx=sx, sy=sy, fs=fs: sx,
                         lambda t, sy=sy: sy,
                         lambda t, k=k: 0.5 + 0.5 * math.sin(t * 1.5 + k * 2.0)))
-        brow = glint.resize((150, 150), Image.LANCZOS)
+        brow = glint.resize((100, 100), Image.LANCZOS)
         bx = vx + int(vela.width * 0.50)
         by = vy + int(vela.height * 0.098)
         dyn.append((brow,
-                    lambda t: bx - 75,
-                    lambda t: by - 75 + int(3 * math.sin(t * 1.4)),
-                    lambda t: 0.45 + 0.35 * math.sin(t * 1.8)))
+                    lambda t: bx - 50,
+                    lambda t: by - 50 + int(3 * math.sin(t * 1.4)),
+                    lambda t: 0.30 + 0.25 * math.sin(t * 1.8)))
         # title fades in from 1.5 s of the shot, in the last still only
         title = title_sprite()
         tx = (ZW - title.width) // 2
